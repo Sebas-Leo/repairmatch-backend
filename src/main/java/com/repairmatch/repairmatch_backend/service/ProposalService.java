@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import com.repairmatch.repairmatch_backend.model.Role;
@@ -89,7 +89,7 @@ public class ProposalService {
         accountAccess.requireOwner(client, request.getClient().getId());
         if (!CompatibilityPolicy.isOpen(request) || selected.getStatus() != Proposal.Status.PENDING)
             throw new com.repairmatch.repairmatch_backend.exception.InvalidStateException("Proposal cannot be accepted");
-        if (selected.getAvailableAt().toLocalDate().isBefore(LocalDate.now()))
+        if (!selected.getAvailableAt().isAfter(LocalDateTime.now()))
             throw new com.repairmatch.repairmatch_backend.exception.InvalidStateException("Proposal availability has passed");
         // Locking the request serializes every decision, including cancellation and competing acceptances.
         for (Proposal proposal : proposalRepository.findByRequestIdOrderByDiagnosticCostAscAvailableAtAsc(request.getId()))

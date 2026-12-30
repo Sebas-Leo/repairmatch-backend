@@ -90,6 +90,7 @@ public class ServiceService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getTechnicianReputation(UUID technicianId) {
+        accountAccess.requireIdentity();
         if (!technicianRepository.existsById(technicianId)) throw new ResourceNotFoundException("Technician not found");
         Double average = reviewRepository.averageForTechnician(technicianId);
         return Map.of("technicianId", technicianId, "averageRating", average == null ? 0.0 : average,

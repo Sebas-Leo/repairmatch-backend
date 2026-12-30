@@ -67,11 +67,11 @@ public class UserService {
                 .strip()
                 .toLowerCase(Locale.ROOT);
 
-        if (loginAttempts.isBlocked(request.getEmail())) {
+        if (loginAttempts.isBlocked(email)) {
             throw new com.repairmatch.repairmatch_backend.exception.TooManyLoginAttemptsException();
         }
         if (request.getPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
-            loginAttempts.recordFailure(request.getEmail());
+            loginAttempts.recordFailure(email);
             throw new InvalidCredentialsException();
         }
 
@@ -79,10 +79,10 @@ public class UserService {
             authenticationManager.authenticate(
                     org.springframework.security.authentication.UsernamePasswordAuthenticationToken.unauthenticated(email,request.getPassword()));
         } catch (org.springframework.security.core.AuthenticationException ex) {
-            loginAttempts.recordFailure(request.getEmail());
+            loginAttempts.recordFailure(email);
             throw new InvalidCredentialsException();
         }
-        loginAttempts.recordSuccess(request.getEmail());
+        loginAttempts.recordSuccess(email);
         User user=userRepository.findByEmail(email).orElseThrow(InvalidCredentialsException::new);
         return refreshTokens.startSession(user);
     }
