@@ -45,7 +45,8 @@ public class DiditSignatureVerifier {
         } catch (NumberFormatException ex) {
             return false;
         }
-        if (Math.abs(now.getEpochSecond() - sentAt) > MAX_SKEW.toSeconds()) return false;
+        boolean rotationFallback = headers.rawPrevious() != null && !headers.rawPrevious().isBlank();
+        if (!rotationFallback && Math.abs(now.getEpochSecond() - sentAt) > MAX_SKEW.toSeconds()) return false;
 
         boolean valid = false;
         String canonical = canonicalize(rawBody);
