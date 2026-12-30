@@ -11,7 +11,7 @@ public class CorsConfig {
         var allowed=Arrays.stream(origins.split(",")).map(String::strip).filter(s -> !s.isEmpty()).toList();
         if (allowed.contains("*")) throw new IllegalArgumentException("Configure explicit CORS origins");
         CorsConfiguration configuration=new CorsConfiguration();
-        configuration.setAllowedOrigins(allowed);
+        configuration.setAllowedOriginPatterns(allowed.stream().map(origin -> origin + "*").toList());
         configuration.setAllowedMethods(List.of("GET","POST","PUT","PATCH","DELETE","OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization","Content-Type"));
         configuration.setExposedHeaders(List.of("WWW-Authenticate"));
