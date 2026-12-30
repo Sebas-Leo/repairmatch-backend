@@ -89,4 +89,27 @@ class DiditSignatureVerifierTest {
         assertTrue(verifier.verify(bytes(notJson), sigs(TS, null, null, sign(notJson, SECRET), null), SECRET, NOW));
         assertFalse(verifier.verify(bytes(notJson), sigs(TS, sign(notJson, SECRET), null, null, null), SECRET, NOW));
     }
+
+    @Test
+    void aGarbagePreviousHeaderDoesNotSwitchOffTheFreshnessCheck() {
+        String stale = String.valueOf(NOW.getEpochSecond() - 3600);
+        assertFalse(verifier.verify(bytes(BODY), sigs(stale, sign(CANONICAL, SECRET), null, null, "garbage"), SECRET, NOW));
+    }
+
+    @Test
+    void rejectsTimestampsAtTheEdgesOfLong() {
+        String valid = sign(BODY, SECRET);
+        for (long edge : new long[]{Long.MIN_VALUE, Long.MIN_VALUE + NOW.getEpochSecond(), Long.MAX_VALUE}) {
+            assertFalse(verifier.verify(bytes(BODY), sigs(String.valueOf(edge), null, null, valid, null), SECRET, NOW));
+        }
+    }
+
+    @Test
+    void theSignedBodyTimestampMustBeFreshToo() {
+        String old = "{\"status\":\"Approved\",\"timestamp\":" + (NOW.getEpochSecond() - 301) + "}";
+        assertFalse(verifier.verify(bytes(old), sigs(TS, sign(old, SECRET), null, null, null), SECRET, NOW));
+        assertFalse(verifier.verify(bytes(old), sigs(TS, null, null, sign(old, SECRET), null), SECRET, NOW));
+        String fresh = "{\"status\":\"Approved\",\"timestamp\":" + (NOW.getEpochSecond() - 300) + "}";
+        assertTrue(verifier.verify(bytes(fresh), sigs(TS, sign(fresh, SECRET), null, null, null), SECRET, NOW));
+    }
 }

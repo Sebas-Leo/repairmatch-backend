@@ -17,7 +17,7 @@ import java.util.TreeMap;
 /**
  * Verifies Didit webhook signatures (https://docs.didit.me/integration/webhooks.md).
  *
- * <p>Order: reject stale {@code X-Timestamp} (> 300 s), then accept an HMAC-SHA256 hex match, compared in
+ * <p>Order: reject a stale {@code X-Timestamp} or signed body {@code timestamp} (> 300 s), then accept an HMAC-SHA256 hex match, compared in
  * constant time, on {@code X-Signature-V2} (canonical JSON: sorted keys, compact separators, Unicode kept,
  * whole floats as integers) or on {@code X-Signature} (exact raw bytes), each also against its
  * {@code -Previous} counterpart sent for 24 h after a secret rotation.
@@ -45,11 +45,12 @@ public class DiditSignatureVerifier {
         } catch (NumberFormatException ex) {
             return false;
         }
-        boolean rotationFallback = headers.rawPrevious() != null && !headers.rawPrevious().isBlank();
-        if (!rotationFallback && Math.abs(now.getEpochSecond() - sentAt) > MAX_SKEW.toSeconds()) return false;
+        if (!isFresh(sentAt, now)) return false;
 
         boolean valid = false;
-        String canonical = canonicalize(rawBody);
+        Object parsed = parse(rawBody);
+        if (!bodyTimestampIsFresh(parsed, now)) return false;
+        String canonical = parsed == null ? null : canonicalize(parsed);
         if (canonical != null) {
             byte[] canonicalBytes = canonical.getBytes(StandardCharsets.UTF_8);
             valid |= matches(canonicalBytes, secret, headers.v2());
@@ -58,6 +59,21 @@ public class DiditSignatureVerifier {
         valid |= matches(rawBody, secret, headers.raw());
         valid |= matches(rawBody, secret, headers.rawPrevious());
         return valid;
+    }
+
+    /** Compares against both edges instead of subtracting: an extreme timestamp would overflow and look recent. */
+    private static boolean isFresh(long sentAt, Instant now) {
+        long current = now.getEpochSecond();
+        return sentAt >= current - MAX_SKEW.toSeconds() && sentAt <= current + MAX_SKEW.toSeconds();
+    }
+
+    /**
+     * {@code X-Timestamp} is not covered by the signature, so a captured delivery could be replayed with a new header.
+     * The body {@code timestamp} is signed and Didit refreshes it on every retry. A body without one is still accepted.
+     */
+    private static boolean bodyTimestampIsFresh(Object parsed, Instant now) {
+        if (!(parsed instanceof Map<?, ?> body) || !body.containsKey("timestamp")) return true;
+        return body.get("timestamp") instanceof Number sentAt && isFresh(sentAt.longValue(), now);
     }
 
     /** HMAC-SHA256 as lowercase hex. */
@@ -83,11 +99,20 @@ public class DiditSignatureVerifier {
 
     /** Same output as Python's {@code json.dumps(sort_keys=True, separators=(",", ":"), ensure_ascii=False)}. */
     String canonicalize(byte[] rawBody) {
+        Object parsed = parse(rawBody);
+        return parsed == null ? null : canonicalize(parsed);
+    }
+
+    private static String canonicalize(Object parsed) {
+        StringBuilder out = new StringBuilder();
+        write(parsed, out);
+        return out.toString();
+    }
+
+    /** Null when the body is not JSON (or is the literal {@code null}): only the raw signature can apply then. */
+    private Object parse(byte[] rawBody) {
         try {
-            Object parsed = mapper.readValue(rawBody, Object.class);
-            StringBuilder out = new StringBuilder(rawBody.length);
-            write(parsed, out);
-            return out.toString();
+            return mapper.readValue(rawBody, Object.class);
         } catch (RuntimeException ex) {
             return null;
         }

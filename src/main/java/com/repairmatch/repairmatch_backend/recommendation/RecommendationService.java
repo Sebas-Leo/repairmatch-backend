@@ -120,7 +120,7 @@ public class RecommendationService {
         Set<Long> answered = new HashSet<>(proposals.requestIdsProposedBy(me));
         List<Request> open = requests.findAll().stream()
                 .filter(r -> !answered.contains(r.getId()))
-                .filter(r -> compatibilityPolicy.rejectionReason(technician, r).isEmpty())
+                .filter(r -> compatibilityPolicy.matches(technician, r))
                 .toList();
         if (open.isEmpty()) return PageResponse.slice(List.of(), window);
 
